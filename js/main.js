@@ -551,7 +551,7 @@
     if (!sec || REDUCED) return;
     var eyebrow = $('.eyebrow > span', sec), linhas = $$('.h2 .l > span', sec);
     var steps = $$('.step', sec), foto = $('.tecnica__shot', sec), head = $('.tecnica__head', sec);
-    var scrub = smoother ? 1 : 0.8;
+    var scrub = smoother ? true : 0.8;
 
     gsap.set(eyebrow, { yPercent: 105 });
     gsap.set(linhas, { yPercent: 118 });
@@ -570,9 +570,11 @@
     }
 
     if (window.matchMedia('(min-width: 1081px)').matches) {
-      var tl = gsap.timeline({ scrollTrigger: { trigger: sec, start: 'top 70%', end: 'top 0%', scrub: scrub } });
-      var fim = textoEm(tl, 0);
-      fotoEm(tl, fim - 0.4);
+      // a foto abre junto com o título (não depois das 3 etapas): quando a
+      // seção chega à tela ela já está inteira, e o texto segue ao lado
+      var tl = gsap.timeline({ scrollTrigger: { trigger: sec, start: 'top 75%', end: 'top 15%', scrub: scrub } });
+      textoEm(tl, 0);
+      fotoEm(tl, 0.2);
     } else {
       var tt = gsap.timeline({ scrollTrigger: { trigger: head, start: 'top 85%', endTrigger: steps[steps.length - 1] || head, end: 'bottom 80%', scrub: scrub } });
       textoEm(tt, 0);
@@ -649,11 +651,12 @@
     }
 
     // segue a rolagem (scrub): descer revela, subir desfaz
-    var scrub = smoother ? 1 : 0.8, tls = [];
+    var scrub = smoother ? true : 0.8, tls = [];
     if (window.matchMedia('(min-width: 1081px)').matches) {
-      // lado a lado: uma timeline só; começa quando a seção chega à metade da tela
-      // (a foto aparece já em destaque) e termina com a seção no topo
-      var tl = gsap.timeline({ scrollTrigger: { trigger: sec, start: 'top 55%', end: 'top 0%', scrub: scrub } });
+      // lado a lado: uma timeline só; começa com a seção entrando na tela e
+      // termina antes de ela chegar ao topo — quando a seção está toda
+      // enquadrada, tudo (contador e botão inclusive) já está no lugar
+      var tl = gsap.timeline({ scrollTrigger: { trigger: sec, start: 'top 80%', end: 'top 30%', scrub: scrub } });
       fotoEm(tl, 0); textoEm(tl, 0.5);
       tls.push(tl);
     } else {
@@ -769,9 +772,11 @@
       }
     });
 
-    // cards entrando; no fim o CSS assume (.is-ready) e o card ativo sobe
+    // cards entrando: ficam invisíveis até a fileira chegar à metade da
+    // tela; no fim o CSS assume (.is-ready) e o card ativo sobe
+    gsap.set('.card', { y: 70, opacity: 0 });
     ScrollTrigger.create({
-      trigger: '.cards__viewport', start: 'top 82%', once: true,
+      trigger: '.cards__viewport', start: 'top 50%', once: true,
       onEnter: function () {
         gsap.fromTo('.card', { y: 70, opacity: 0 }, {
           y: 0, opacity: 1, duration: 1.05, ease: 'power3.out', stagger: 0.09,
@@ -1366,6 +1371,208 @@
      nativa (smoothTouch desligado): o dedo já tem inércia e
      atraso ali parece travamento.
      ─────────────────────────────────────────────── */
+  /* ───────────────────────────────────────────────
+     CASO REAL — dois vídeos + duas fotos da mesma paciente.
+     Leveza: nenhum byte de vídeo é baixado antes de a seção chegar
+     perto da tela (preload="none" + data-src); cada vídeo só toca
+     mudo enquanto está visível e pausa ao sair ou com a aba oculta.
+     Com movimento reduzido ou economia de dados não toca sozinho.
+     Qualquer peça abre o visualizador (#lbox), vídeo já com som.
+     ─────────────────────────────────────────────── */
+  function initCasoReal() {
+    var sec = $('#caso-real'), box = $('#lbox');
+    if (!sec || !box) return;
+    var its = $$('.real__it', sec);
+    var vids = $$('.real__vid', sec);
+    var con = navigator.connection || {};
+    var economia = !!con.saveData || /2g|3g/.test(con.effectiveType || '');
+    var auto = !REDUCED && !economia && 'IntersectionObserver' in window;
+    var visivel = new Map();
+    var aberto = false;
+
+    function srcDe(v) {
+      var s = $('source', v);
+      return s.getAttribute('data-src') || s.getAttribute('src');
+    }
+    function carrega(v) {
+      var s = $('source[data-src]', v);
+      if (!s) return;
+      s.src = s.getAttribute('data-src');
+      s.removeAttribute('data-src');
+      v.preload = 'auto';
+      v.load();
+    }
+    function toca(v) {
+      carrega(v);
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+    function atualiza() {
+      vids.forEach(function (v) {
+        if (auto && !aberto && !document.hidden && visivel.get(v)) toca(v);
+        else if (!v.paused) v.pause();
+      });
+    }
+
+    vids.forEach(function (v) {
+      var it = v.closest('.real__it');
+      v.addEventListener('playing', function () { it.classList.add('is-playing'); });
+      v.addEventListener('pause', function () { it.classList.remove('is-playing'); });
+      if (!auto) it.classList.add('is-parado');
+    });
+
+    if (auto) {
+      // começa a baixar um pouco antes de aparecer...
+      var perto = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { carrega(e.target); perto.unobserve(e.target); } });
+      }, { rootMargin: '300px 0px' });
+      // ...e só toca com boa parte do vídeo na tela
+      var vista = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { visivel.set(e.target, e.intersectionRatio >= 0.35); });
+        atualiza();
+      }, { threshold: [0, 0.35] });
+      vids.forEach(function (v) { perto.observe(v); vista.observe(v); });
+      document.addEventListener('visibilitychange', atualiza);
+    }
+
+    // som: um vídeo com som por vez
+    $$('.real__som', sec).forEach(function (b) {
+      var v = $('.real__vid', b.closest('.real__it'));
+      b.addEventListener('click', function () {
+        var liga = v.muted;
+        vids.forEach(function (o) {
+          o.muted = true;
+          var ob = $('.real__som', o.closest('.real__it'));
+          ob.setAttribute('aria-pressed', 'false');
+          ob.setAttribute('aria-label', 'Ligar o som do vídeo');
+        });
+        v.muted = !liga;
+        b.setAttribute('aria-pressed', String(liga));
+        b.setAttribute('aria-label', liga ? 'Desligar o som do vídeo' : 'Ligar o som do vídeo');
+        if (liga) toca(v);
+      });
+    });
+
+    // entrada: as quatro peças sobem em sequência, como a galeria
+    if (!REDUCED) {
+      gsap.set(its, { y: 60, opacity: 0 });
+      ScrollTrigger.create({
+        trigger: '.real__mosaico', start: 'top 85%', once: true,
+        onEnter: function () {
+          gsap.to(its, { y: 0, opacity: 1, duration: 1.05, ease: 'power3.out', stagger: 0.1, clearProps: 'y,opacity' });
+        }
+      });
+    }
+
+    /* ── visualizador ── */
+    var stage = $('#lboxStage'), cap = $('#lboxCap'), num = $('#lboxNum');
+    var itens = its.map(function (it) {
+      var v = $('.real__vid', it);
+      var legenda = $('.real__tag', it).textContent.trim();
+      if (v) return { video: v, src: srcDe(v), poster: v.getAttribute('poster'), cap: legenda };
+      var img = $('img', it), s = $('source', it);
+      // a maior versão do WebP (última do srcset); sem <source>, o JPG
+      var src = s ? s.getAttribute('srcset').split(',').pop().trim().split(' ')[0] : img.src;
+      return { src: src, alt: img.alt, cap: legenda };
+    });
+    $('#lboxTot').textContent = String(itens.length).padStart(2, '0');
+    var atual = 0, ultimoFoco = null;
+
+    function mostra(i, dir) {
+      atual = (i + itens.length) % itens.length;
+      var d = itens[atual], el;
+      stage.textContent = '';
+      if (d.video) {
+        el = document.createElement('video');
+        el.src = d.src; el.poster = d.poster; el.controls = true; el.playsInline = true;
+        el.setAttribute('playsinline', ''); el.loop = true; el.preload = 'auto';
+        el.setAttribute('aria-label', d.video.getAttribute('aria-label'));
+        // continua de onde o vídeo da página estava
+        var t = d.video.currentTime || 0;
+        el.addEventListener('loadedmetadata', function () { if (t) el.currentTime = t; }, { once: true });
+        var p = el.play();
+        if (p && p.catch) p.catch(function () { el.muted = true; el.play().catch(function () {}); });
+      } else {
+        el = document.createElement('img');
+        el.src = d.src; el.alt = d.alt; el.decoding = 'async';
+      }
+      stage.appendChild(el);
+      cap.textContent = d.cap;
+      num.textContent = String(atual + 1).padStart(2, '0');
+      if (!REDUCED) gsap.fromTo(el, { opacity: 0, x: (dir || 0) * 40, scale: dir ? 1 : 0.94 }, { opacity: 1, x: 0, scale: 1, duration: 0.6, ease: 'power3.out' });
+    }
+
+    function abre(i) {
+      if (aberto) return;
+      aberto = true;
+      ultimoFoco = document.activeElement;
+      atualiza();
+      box.hidden = false;
+      document.body.classList.add('is-locked');
+      if (smoother) smoother.paused(true);
+      if (!REDUCED) gsap.fromTo(box, { opacity: 0 }, { opacity: 1, duration: 0.4, ease: 'power2.out' });
+      mostra(i, 0);
+      $('#lboxX').focus({ preventScroll: true });
+    }
+
+    function fecha() {
+      if (!aberto) return;
+      var fim = function () {
+        box.hidden = true;
+        stage.textContent = ''; // derruba o vídeo do visualizador (para o som e o download)
+        document.body.classList.remove('is-locked');
+        if (smoother) smoother.paused(false);
+        aberto = false;
+        atualiza();
+        if (ultimoFoco && ultimoFoco.focus) ultimoFoco.focus({ preventScroll: true });
+      };
+      var v = $('video', stage); if (v) v.pause();
+      if (REDUCED) fim();
+      else gsap.to(box, { opacity: 0, duration: 0.3, ease: 'power2.in', onComplete: fim });
+    }
+
+    $$('.real__abre', sec).forEach(function (b) {
+      b.addEventListener('click', function () { abre(its.indexOf(b.closest('.real__it'))); });
+    });
+    $('#lboxX').addEventListener('click', fecha);
+    $('#lboxPrev').addEventListener('click', function () { mostra(atual - 1, -1); });
+    $('#lboxNext').addEventListener('click', function () { mostra(atual + 1, 1); });
+    // clique no fundo escuro fecha
+    var arrastou = false;
+    box.addEventListener('click', function (e) {
+      if (arrastou) { arrastou = false; return; }
+      if (e.target === box || e.target === stage) fecha();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (!aberto) return;
+      if (e.key === 'Escape') fecha();
+      else if (e.key === 'ArrowLeft') mostra(atual - 1, -1);
+      else if (e.key === 'ArrowRight') mostra(atual + 1, 1);
+      else if (e.key === 'Tab') {
+        // o foco não sai do visualizador
+        var f = $$('button, video', box), a = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(a + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+    });
+
+    // toque: arrastar para o lado troca, para baixo fecha (fora dos controles do vídeo)
+    var x0 = null, y0 = 0;
+    box.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' || e.target.tagName === 'VIDEO') { x0 = null; return; }
+      x0 = e.clientX; y0 = e.clientY;
+    });
+    box.addEventListener('pointerup', function (e) {
+      if (x0 === null) return;
+      var dx = e.clientX - x0, dy = e.clientY - y0;
+      x0 = null;
+      arrastou = Math.abs(dx) > 10 || Math.abs(dy) > 10;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) mostra(atual + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+      else if (dy > 90) fecha();
+    });
+  }
+
   function initSmoother() {
     // Só toque (celular/tablet): nem cria. Mesmo com smoothTouch
     // desligado ele segue transformando o conteúdo, e as seções presas
@@ -1373,7 +1580,9 @@
     if (REDUCED || ScrollTrigger.isTouch === 1 || !window.ScrollSmoother || !$('#smooth-wrapper')) return;
     smoother = ScrollSmoother.create({
       wrapper: '#smooth-wrapper', content: '#smooth-content',
-      smooth: 1.1, smoothTouch: false, effects: false
+      // 0.7s: ainda com inércia, mas o conteúdo acompanha a barra de
+      // rolagem de perto (1.1 dava sensação de atraso/travamento)
+      smooth: 0.7, smoothTouch: false, effects: false
     });
     document.documentElement.classList.add('has-smoother');
 
@@ -1437,6 +1646,7 @@
     initSobre();
     initTecnica();
     initBeforeAfter();
+    initCasoReal();
     initTilt();
     initTiltedCard();
     initBordaBrilho();

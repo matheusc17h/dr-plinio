@@ -18,6 +18,19 @@ console avisa e todo link `.js-wa` ganha `data-wa-placeholder="true"`.
 
 ---
 
+## Vídeos do Caso real
+
+`prova-real.mp4` (16,6s, 1,6 MB) e `prova-real-2.mp4` (30s, 2,3 MB), a partir
+de `prova-real-plinio.mp4` e `prova-real-plinio2.mp4` (13,6 MB juntos). Mesmo
+comando para um vídeo novo:
+
+```bash
+ffmpeg -i entrada.mp4 -vf "fps=30,scale=540:-2" -c:v libx264 -preset slow -crf 28   -pix_fmt yuv420p -c:a aac -b:a 80k -ac 1 -movflags +faststart assets/video/saida.mp4
+ffmpeg -ss 4 -i entrada.mp4 -frames:v 1 -vf scale=540:-2 -c:v libwebp -quality 75 assets/img/saida-poster.webp
+```
+
+---
+
 ## Rodar localmente
 
 ```bash
@@ -158,6 +171,11 @@ Cortando os 3 clipes, o total cai de ~8 MB para ~1,5 MB. Depois é só apontar
 2. **Sobre** — clareamento de resinas, parallax nas fotos, contadores.
 3. **A técnica** — três etapas + comparativo Inicial/Imediato/Final.
 4. **Resultados** — comparador antes/depois arrastável + galeria com tilt.
+   **Caso real** (logo depois) — uma paciente só: 2 vídeos (reação e selfie no
+   espelho com o Dr. Plínio) + 2 fotos de perto. Os vídeos não baixam nada até
+   a seção chegar perto da tela, tocam mudos só enquanto visíveis e têm botão
+   de som; qualquer peça abre em tela cheia (setas, Esc, arrastar no celular).
+   Com movimento reduzido ou economia de dados, não tocam sozinhos.
 5. **Diferenciais** — cards arrastáveis na horizontal.
 6. **Onde nos encontrar** — embed do Maps + botões Maps/Waze.
 

@@ -15,3 +15,6 @@ $RECYCLE.BIN/
 # Temporários
 *.log
 *.tmp
+
+# Dependências (o site usa o GSAP pelo CDN)
+node_modules/
